@@ -12,7 +12,7 @@ import fastifyStatic from '@fastify/static'
 import { join } from 'path'
 import { existsSync, mkdirSync, createReadStream } from 'fs'
 import { openDatabase, getDatabasePath, getDb } from '../main/db/database'
-import { isGeinitialiseerd, markGeinitialiseerd } from '../main/db/repo'
+import { isGeinitialiseerd, markGeinitialiseerd, wisAlleData } from '../main/db/repo'
 import { seedDemoData } from '../main/services/seed'
 import { buildExport, restoreImport, drankenCsv } from '../main/services/dataio'
 import { coreHandlers } from '../main/handlers'
@@ -31,6 +31,24 @@ if (!isGeinitialiseerd()) {
   markGeinitialiseerd()
 }
 
+// Publieke demo-modus (TAPWIJS_DEMO=1): bezoekers delen één databank, dus die
+// wordt bij start en daarna op een vast interval gewist en opnieuw gevuld met
+// de fictieve demo-gegevens. Interval in minuten via TAPWIJS_DEMO_RESET_MIN.
+const demoModus = process.env.TAPWIJS_DEMO === '1'
+const demoResetMinuten = Math.max(5, Number(process.env.TAPWIJS_DEMO_RESET_MIN) || 60)
+if (demoModus) {
+  const reset = (): void => {
+    try {
+      wisAlleData()
+      seedDemoData()
+    } catch (e) {
+      console.error('Demo-reset mislukt:', e)
+    }
+  }
+  reset()
+  setInterval(reset, demoResetMinuten * 60 * 1000).unref()
+}
+
 const app = Fastify({ logger: false, bodyLimit: 50 * 1024 * 1024 })
 
 // The built renderer. Run `npm run build` first (npm run web does this for you).
@@ -42,6 +60,9 @@ if (!existsSync(rendererDir)) {
   process.exit(1)
 }
 app.register(fastifyStatic, { root: rendererDir, index: ['index.html'] })
+
+// Laat de browser weten of dit een publieke demo is (voor de demo-banner).
+app.get('/api/demo', async () => ({ demo: demoModus, resetMinuten: demoResetMinuten }))
 
 // Single RPC endpoint mirroring the Electron preload bridge.
 app.post('/api/invoke', async (request, reply) => {

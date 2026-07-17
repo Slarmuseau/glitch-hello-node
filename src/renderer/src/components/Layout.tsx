@@ -1,5 +1,21 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import ttmbLogo from '../assets/ttmb-logo.png'
+
+// In de publieke webdemo toont de server via /api/demo dat alle gegevens
+// fictief zijn en periodiek gewist worden. In de desktop-app bestaat het
+// endpoint niet en blijft de banner weg.
+function useDemoInfo(): { demo: boolean; resetMinuten: number } | null {
+  const [info, setInfo] = useState<{ demo: boolean; resetMinuten: number } | null>(null)
+  useEffect(() => {
+    if (window.tapwijs) return
+    fetch('/api/demo')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.demo && setInfo(d))
+      .catch(() => undefined)
+  }, [])
+  return info
+}
 
 const nav = [
   { to: '/', label: 'Overzicht', exact: true },
@@ -13,8 +29,16 @@ const nav = [
 ]
 
 export default function Layout(): JSX.Element {
+  const demoInfo = useDemoInfo()
   return (
-    <div className="h-full flex">
+    <div className="h-full flex flex-col">
+      {demoInfo && (
+        <div className="shrink-0 bg-amber-500 text-white text-sm text-center px-4 py-2">
+          <strong>Demo-omgeving</strong> — alle gegevens zijn fictief en worden elke{' '}
+          {demoInfo.resetMinuten} minuten gewist. Geen echte data, geen productieomgeving.
+        </div>
+      )}
+      <div className="flex-1 min-h-0 flex">
       <aside className="w-60 shrink-0 bg-white border-r border-cream-deep flex flex-col">
         <div className="px-5 py-6">
           <div className="flex items-center gap-2">
@@ -56,6 +80,7 @@ export default function Layout(): JSX.Element {
           <Outlet />
         </div>
       </main>
+      </div>
     </div>
   )
 }

@@ -11,3 +11,4 @@ dist-electron
 *.sqlite
 *.sqlite3
 *.db
+tapwijs-data/
